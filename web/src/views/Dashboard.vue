@@ -602,8 +602,8 @@ function formatTokens(n: number) {
           style="width: 240px"
           @update:value="onCustomRangeChange"
         />
-        <span v-if="lastUpdated" style="font-size:12px;color:var(--text-muted)">
-          上次更新: {{ lastUpdated }}
+        <span style="display:inline-flex;align-items:center;white-space:nowrap;font-size:12px;color:var(--text-muted)">
+          上次更新:&nbsp;<span aria-live="polite" style="display:inline-block;width:8ch;font-family:monospace">{{ lastUpdated || '--:--:--' }}</span>
           <span style="color:#22c55e;margin-left:4px">● 15s 自动刷新</span>
         </span>
         <NButton size="tiny" :loading="refreshing" @click="refresh">

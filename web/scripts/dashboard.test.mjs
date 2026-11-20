@@ -17,7 +17,7 @@ async function loadModule(source, imports) {
 const source = await readFile(new URL('../src/views/dashboardData.ts', import.meta.url), 'utf8')
 const helpers = await loadModule(source, {})
 const { apiKeyOptionLabel, createLatestRequestGate, fetchDashboardData } = helpers
-const defer = () => { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
+const defer = () => { let resolve, reject; const promise = new Promise((r, j) => { resolve = r; reject = j }); return { promise, resolve, reject } }
 
 test('safe option labels identify disabled and deleted keys without displaying secrets', () => {
   assert.equal(apiKeyOptionLabel({ id: 1, name: 'client', enabled: true, deleted: false }), 'client (#1)')
@@ -167,6 +167,40 @@ test('an old poll cannot reload data after the selected key changes', async () =
     assert.equal(d.bindings.overview.value.selected, 2)
     assert.equal(d.calls.length, 0)
   } finally { d.close(); delete globalThis.window }
+})
+
+test('last update retains a fixed placeholder during filter changes and failures', async () => {
+  const file = await readFile(new URL('../src/views/Dashboard.vue', import.meta.url), 'utf8')
+  assert.match(file, /width:8ch;font-family:monospace[^>]*>\{\{ lastUpdated \|\| '--:--:--' \}\}/)
+  assert.doesNotMatch(file, /v-if="lastUpdated"/)
+  const d = await makeDashboard()
+  const originalError = console.error
+  try {
+    assert.match(d.bindings.lastUpdated.value, /^\d{2}:\d{2}:\d{2}$/)
+    const pendingKey = defer()
+    d.delay(pendingKey)
+    d.bindings.selectedApiKeyId.value = 1
+    await vue.nextTick()
+    assert.equal(d.bindings.lastUpdated.value, '')
+    pendingKey.resolve({ data: { total_requests: 1, today_requests: 1 } })
+    await new Promise(resolve => setImmediate(resolve))
+    assert.match(d.bindings.lastUpdated.value, /^\d{2}:\d{2}:\d{2}$/)
+
+    const pendingRange = defer()
+    d.delay(pendingRange)
+    d.bindings.timeRange.value = 'week'
+    await vue.nextTick()
+    assert.equal(d.bindings.lastUpdated.value, '')
+    console.error = () => {}
+    pendingRange.reject(new Error('network failure'))
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(d.bindings.lastUpdated.value, '')
+    assert.match(d.bindings.loadError.value, /加载失败/)
+  } finally {
+    console.error = originalError
+    d.close()
+    delete globalThis.window
+  }
 })
 
 test('usage daily cache ratio uses input tokens and avoids division by zero', async () => {
