@@ -205,6 +205,10 @@ func extractUsageFromJSON(data []byte) (*Usage, error) {
 			PromptTokensDetails *struct {
 				CachedTokens int `json:"cached_tokens"`
 			} `json:"prompt_tokens_details"`
+			// DeepSeek 原生字段，部分渠道只返回这一项
+			PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
+			// 中转站规范 Usage 的字段，流式统计会先序列化成该形式再二次解析
+			CacheHitTokens int `json:"cache_hit_tokens"`
 		} `json:"usage"`
 	}
 	if err := json.Unmarshal(data, &resp); err != nil || resp.Usage == nil {
@@ -217,6 +221,13 @@ func extractUsageFromJSON(data []byte) (*Usage, error) {
 	}
 	if resp.Usage.PromptTokensDetails != nil {
 		u.CacheHitTokens = resp.Usage.PromptTokensDetails.CachedTokens
+	}
+	// 不同上游/内部链路的缓存命中字段不一致，取最大值避免某一路为 0 时丢命中。
+	if resp.Usage.PromptCacheHitTokens > u.CacheHitTokens {
+		u.CacheHitTokens = resp.Usage.PromptCacheHitTokens
+	}
+	if resp.Usage.CacheHitTokens > u.CacheHitTokens {
+		u.CacheHitTokens = resp.Usage.CacheHitTokens
 	}
 	return u, nil
 }

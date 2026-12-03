@@ -521,3 +521,32 @@ func TestForwardStreamUsageNormalizesNativeAnthropic(t *testing.T) {
 		t.Fatalf("native stream usage=%+v err=%v", usage, err)
 	}
 }
+
+func TestForwardStreamUsagePreservesOpenAICacheHit(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "openai_prompt_details",
+			raw:  "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4596,\"completion_tokens\":3,\"total_tokens\":4599,\"prompt_tokens_details\":{\"cached_tokens\":4480}}}\n\ndata: [DONE]\n\n",
+		},
+		{
+			name: "deepseek_native",
+			raw:  "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":4596,\"completion_tokens\":3,\"total_tokens\":4599,\"prompt_cache_hit_tokens\":4480}}\n\ndata: [DONE]\n\n",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			adapt := &adapter.OpenAIAdapter{}
+			data := streamUsageJSON([]byte(tc.raw), adapt, "openai")
+			usage, err := adapt.ExtractUsage(data)
+			if err != nil {
+				t.Fatalf("synthetic usage: %v", err)
+			}
+			if usage.CacheHitTokens != 4480 {
+				t.Fatalf("CacheHitTokens=%d, want 4480 (synthetic=%s)", usage.CacheHitTokens, data)
+			}
+		})
+	}
+}
